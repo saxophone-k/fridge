@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fridge</title>
+<style>
+  :root { --bg:#0f1720; --card:#192530; --line:#2a3947; --text:#eef3f7; --dim:#9db0c0; --accent:#5cc8f2; --bad:#ff8a75; --ok:#7fdca0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.45 -apple-system,system-ui,"Segoe UI",sans-serif;
+         padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
+  main { max-width:480px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+  h1 { font-size:20px; margin:0; }
+  #status { color:var(--dim); font-size:15px; text-align:right; }
+  #status.ok { color:var(--ok); } #status.bad { color:var(--bad); }
+  #temp { font-size:84px; font-weight:650; line-height:1; margin:36px 0 6px; text-align:center; font-variant-numeric:tabular-nums; }
+  #set { text-align:center; color:var(--dim); margin-bottom:28px; }
+  .stale #temp, .stale #set, .stale dl { opacity:.35; }
+  button { width:100%; min-height:52px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--text); font:inherit; font-weight:600; margin-top:10px; }
+  button.main { background:var(--accent); color:#06202c; border-color:var(--accent); }
+  button:disabled { opacity:.45; }
+  dl { margin:24px 0 0; background:var(--card); border-radius:12px; padding:4px 16px; }
+  dl div { display:flex; justify-content:space-between; gap:16px; padding:11px 0; border-bottom:1px solid var(--line); }
+  dl div:last-child { border-bottom:0; }
+  dt { color:var(--dim); } dd { margin:0; text-align:right; }
+  #msg { color:var(--bad); margin:14px 0 0; white-space:pre-line; } #msg:empty { display:none; }
+  details { margin-top:22px; } summary { color:var(--dim); padding:8px 0; }
+  pre { background:#0a1017; border-radius:10px; padding:10px; font-size:11px; line-height:1.5; max-height:300px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text; }
+</style>
+</head>
+<body>
+<main id="app" class="stale">
+  <header><h1>Fridge</h1><div id="status">Not connected</div></header>
+  <div id="temp">--</div>
+  <div id="set">Set to --</div>
+  <button id="connect" class="main">Connect</button>
+  <button id="any">Fridge not listed? Show all devices</button>
+  <button id="disconnect" hidden>Disconnect</button>
+  <p id="msg"></p>
+  <dl id="facts"></dl>
+  <details><summary>Test log</summary>
+    <button id="copy">Copy log</button>
+    <pre id="log"></pre>
+  </details>
+</main>
+<script>
+"use strict";
+/* Dometic CFX3 "DDM1" protocol over Bluetooth. READ-ONLY test version.
+   Protocol facts come from MIT-licensed work by philippe-a11y, phil-gao and icodeforyou. */
+const VERSION = "test-1 (read-only)";
+const SERVICE = "537a0300-0995-481f-926c-1604e23fd515";
+const WRITE   = "537a0301-0995-481f-926c-1604e23fd515";
+const NOTIFY  = "537a0302-0995-481f-926c-1604e23fd515";
+const PUBLISH = 0, SUBSCRIBE = 1, PING = 2, HELLO = 3, ACK = 4, NAK = 5;
+
+const i16 = (p, o = 0) => p.length >= o + 2 ? new DataView(p.buffer, p.byteOffset, p.length).getInt16(o, true) / 10 : null;
+const bool = p => p.length ? p[0] !== 0 : null;
+const byte = p => p.length ? p[0] : null;
+const text = p => { const end = p.indexOf(0); return new TextDecoder().decode(end < 0 ? p : p.slice(0, end)); };
+const range = p => p.length >= 4 ? [i16(p), i16(p, 2)] : null;
+
+/* Every topic we ask for. Serial number and Wi-Fi details are left out on purpose, so the log is safe to share. */
+const TOPICS = {
+  "00c00000": ["model", text],      "00c10080": ["firmware", text],   "00c40000": ["productType", byte],
+  "00000101": ["zonePower", bool],  "00010101": ["temp", i16],        "00020101": ["setTemp", i16],
+  "00080101": ["doorOpen", bool],   "00800101": ["range", range],     "00000201": ["unit", byte],
+  "00000301": ["power", bool],      "00010301": ["volts", i16],       "00020301": ["batteryProtection", byte],
+  "00030301": ["compressor", bool], "00050301": ["source", byte],     "00060301": ["iceMaker", bool],
+};
+const FAULTS = {
+  "00010401": "Temperature sensor open circuit", "00020401": "Temperature sensor short circuit",
+  "00110401": "Ice maker sensor open circuit",   "00120401": "Ice maker sensor short circuit",
+  "00030401": "Communication fault", "00090401": "Solenoid valve fault", "00320401": "Fan fault",
+  "00330401": "Compressor failed to start", "00340401": "Compressor speed fault", "00350401": "Controller too hot",
+  "00000501": "Temperature alert", "00010501": "Door open too long", "00020501": "Voltage alert", "00030501": "Power module temperature alert",
+};
+for (const [k, name] of Object.entries(FAULTS)) TOPICS[k] = ["fault:" + name, bool];
+
+const hex = b => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
+const unhex = s => Uint8Array.from(s.match(/../g), x => parseInt(x, 16));
+
+/* The conversation with the fridge, kept separate from Bluetooth so it can be tested with real recordings. */
+class Session {
+  constructor(send, onChange, log) { this.send = send; this.onChange = onChange; this.log = log; this.stage = "ping"; this.state = {}; }
+  get ready() { return this.stage === "ready"; }
+  start() { this.send([PING]); }
+  receive(b) {
+    if (!b.length) return;
+    if (b[0] === PING) return this.send([ACK]);               // unanswered pings = fridge publishes nothing
+    if (b[0] === ACK) {
+      if (this.stage === "ping") { this.stage = "hello"; this.send([HELLO]); }
+      else if (this.stage === "hello") {
+        this.stage = "ready"; this.log("Handshake complete");
+        for (const k of Object.keys(TOPICS)) this.send([SUBSCRIBE, ...unhex(k)]);
+        this.onChange();
+      }
+      return;
+    }
+    if (b[0] === NAK) return this.log("Fridge refused a request (NAK)");
+    if (b[0] === PUBLISH && b.length >= 5) {
+      this.send([ACK]);
+      const known = TOPICS[hex(b.slice(1, 5))];
+      if (!known) return;
+      const value = known[1](b.slice(5));
+      if (value === null) return;
+      this.state[known[0]] = value;
+      this.onChange();
+    }
+  }
+}
+/* Safety: the only frames allowed out. PUBLISH (= change a setting) is not one of them. */
+function allowed(f) {
+  if (f.length === 1) return [PING, HELLO, ACK].includes(f[0]);
+  return f.length === 5 && f[0] === SUBSCRIBE && hex(f.slice(1)) in TOPICS;
+}
+
+/* ---------- screen ---------- */
+const $ = id => document.getElementById(id);
+const lines = [];
+function log(s) {
+  lines.push(new Date().toTimeString().slice(0, 8) + "  " + s);
+  if (lines.length > 600) lines.splice(1, 1);
+  $("log").textContent = lines.join("\n");
+}
+function status(s, cls = "") { $("status").textContent = s; $("status").className = cls; }
+const deg = v => v === undefined ? "--" : v.toFixed(1).replace(/\.0$/, "") + "°C";
+const yes = (v, a, b) => v === undefined ? "--" : v ? a : b;
+const pick = (v, names) => v === undefined ? "--" : names[v] ?? "Unknown (" + v + ")";
+
+let session = null, device = null, lastSeen = 0, timer = null, attempt = 0;
+
+function render() {
+  const s = session ? session.state : {};
+  $("temp").textContent = deg(s.temp);
+  $("set").textContent = "Set to " + deg(s.setTemp);
+  const faults = Object.keys(s).filter(k => k.startsWith("fault:") && s[k]).map(k => k.slice(6));
+  const anyFaultInfo = Object.keys(s).some(k => k.startsWith("fault:"));
+  const rows = [
+    ["Cooler", yes(s.power, "On", "Off")], ["Ice maker", yes(s.iceMaker, "On", "Off")],
+    ["Compressor", yes(s.compressor, "Running", "Idle")], ["Lid", yes(s.doorOpen, "Open", "Closed")],
+    ["Voltage", s.volts === undefined ? "--" : s.volts.toFixed(1) + " V"],
+    ["Power source", pick(s.source, ["AC", "DC", "Solar / battery"])],
+    ["Battery protection", pick(s.batteryProtection, ["Low", "Medium", "High"])],
+    ["Allowed range", s.range ? deg(s.range[0]) + " to " + deg(s.range[1]) : "--"],
+    ["Faults", faults.length ? faults.join(", ") : anyFaultInfo ? "None" : "--"],
+    ["Model", s.model || "--"], ["Firmware", s.firmware || "--"],
+  ];
+  $("facts").replaceChildren(...rows.map(([k, v]) => {
+    const d = document.createElement("div"), a = document.createElement("dt"), b = document.createElement("dd");
+    a.textContent = k; b.textContent = v; d.append(a, b); return d;
+  }));
+}
+function buttons(busy, connected) {
+  $("connect").disabled = $("any").disabled = busy;
+  $("connect").hidden = $("any").hidden = connected;
+  $("disconnect").hidden = !connected;
+}
+
+/* ---------- Bluetooth ---------- */
+function withTimeout(promise, ms, what) {
+  let t;
+  return Promise.race([promise, new Promise((_, no) => { t = setTimeout(() => no(new Error(what + " took too long")), ms); })])
+    .finally(() => clearTimeout(t));
+}
+
+async function connect(showAll) {
+  $("msg").textContent = ""; session = null; render();
+  if (!navigator.bluetooth) {
+    $("msg").textContent = "This browser can't use Bluetooth. Open this page in the Bluefy app.";
+    log("navigator.bluetooth is missing"); return;
+  }
+  const mine = ++attempt;
+  let step = "choosing the fridge", dev = null;
+  buttons(true, false);
+  try {
+    status("Choose your fridge");
+    dev = await navigator.bluetooth.requestDevice(showAll
+      ? { acceptAllDevices: true, optionalServices: [SERVICE] }
+      : { filters: [{ namePrefix: "CFX" }, { services: [SERVICE] }], optionalServices: [SERVICE] });
+    device = dev;
+    log("Chosen: " + (dev.name || "(no name)"));
+    dev.addEventListener("gattserverdisconnected", () => { if (mine === attempt) lost(session && session.ready ? "The fridge disconnected" : "The fridge disconnected while " + step); });
+
+    step = "connecting"; status("Connecting…"); log("Connecting");
+    const server = await withTimeout(dev.gatt.connect(), 30000, "Connecting");
+    log("Connected");
+    step = "finding the fridge service (pairing)"; status("Pairing…");
+    const service = await withTimeout(server.getPrimaryService(SERVICE), 60000, "Pairing");
+    log("Service found");
+    step = "finding the write channel";
+    const tx = await withTimeout(service.getCharacteristic(WRITE), 20000, step);
+    step = "finding the notify channel";
+    const rx = await withTimeout(service.getCharacteristic(NOTIFY), 20000, step);
+    log("Channels found");
+
+    let queue = Promise.resolve();                              // one write at a time, in order
+    const send = frame => {
+      if (!allowed(frame)) { log("BLOCKED " + hex(frame)); return; }
+      queue = queue.then(async () => {
+        if (mine !== attempt) return;
+        const data = Uint8Array.from(frame);
+        if (frame[0] !== ACK) log("TX " + hex(frame));
+        await withTimeout(tx.writeValueWithResponse ? tx.writeValueWithResponse(data) : tx.writeValue(data), 10000, "Sending");
+      }).catch(e => { if (mine === attempt) lost("Sending failed: " + describe(e)); });
+    };
+    session = new Session(send, render, log);
+    lastSeen = Date.now();
+    rx.addEventListener("characteristicvaluechanged", ev => {
+      if (mine !== attempt) return;
+      const v = ev.target.value, b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice();
+      lastSeen = Date.now();
+      if (b[0] !== PING && b[0] !== ACK) log("RX " + hex(b));
+      session.receive(b);
+    });
+    step = "turning on updates (pairing)";
+    await withTimeout(rx.startNotifications(), 60000, "Turning on updates");
+    log("Updates on");
+    if (mine !== attempt) return;
+    buttons(false, true);
+    status("Saying hello…");
+    session.start();
+    const began = Date.now();
+    clearInterval(timer);
+    timer = setInterval(() => watch(began), 1000);
+  } catch (e) {
+    if (mine !== attempt) return;
+    log("FAILED while " + step + ": " + describe(e));
+    const cancelled = !dev && /cancel/i.test(describe(e));
+    attempt++;
+    if (dev && dev.gatt && dev.gatt.connected) dev.gatt.disconnect();
+    status("Not connected"); buttons(false, false);
+    if (!cancelled) $("msg").textContent = "Stopped while " + step + ".\n" + describe(e);
+  }
+}
+const describe = e => (e && (e.name || e.message)) ? [e.name, e.message].filter(Boolean).join(": ") : String(e);
+
+function watch(began) {
+  const quiet = Date.now() - lastSeen, live = session.ready && session.state.temp !== undefined && quiet < 8000;
+  $("app").classList.toggle("stale", !live);
+  if (live) status("Live", "ok");
+  else if (session.ready) status(quiet < 8000 ? "Waiting for data…" : "No reply for " + Math.round(quiet / 1000) + " s", quiet < 8000 ? "" : "bad");
+  if (!session.ready && Date.now() - began > 20000) return lost("The fridge didn't answer the hello");
+  if (quiet > 25000) lost("The fridge stopped answering");
+}
+function lost(why) {
+  attempt++;
+  clearInterval(timer);
+  log(why);
+  $("app").classList.add("stale");                              // never show an old temperature as if it were live
+  status("Not connected", "bad");
+  $("msg").textContent = why + ".";
+  buttons(false, false);
+  if (device && device.gatt && device.gatt.connected) device.gatt.disconnect();
+}
+
+$("connect").onclick = () => connect(false);
+$("any").onclick = () => connect(true);
+$("disconnect").onclick = () => { lost("Disconnected"); $("msg").textContent = ""; status("Not connected"); };
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText(lines.join("\n")); $("copy").textContent = "Copied"; }
+  catch { getSelection().selectAllChildren($("log")); $("copy").textContent = "Selected: now tap Copy"; }
+  setTimeout(() => { $("copy").textContent = "Copy log"; }, 2500);
+};
+render();
+log("Version " + VERSION);
+log("Bluetooth API: " + (navigator.bluetooth ? "yes" : "no") + ", offline support: " + ("serviceWorker" in navigator ? "yes" : "no"));
+log(navigator.userAgent);
+if ("serviceWorker" in navigator && location.protocol === "https:")
+  navigator.serviceWorker.register("sw.js").then(() => log("Offline copy: ready"), e => log("Offline copy: failed, " + describe(e)));
+</script>
+</body>
+</html>
