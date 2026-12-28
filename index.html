@@ -66,6 +66,9 @@
   .page.long h1 { font-size:21px; }
   .row { display:flex; width:100%; min-height:64px; align-items:center; gap:10px; text-align:left; font-size:16.5px; } .row .v { margin-left:auto; color:var(--mid); } .row svg.go { width:9px; flex:none; } .row span + svg.go { margin-left:8px; } .row .state.ok { color:var(--live); } .row .state.bad { color:var(--orange); }
   .facts { margin:6px 0 10px; } .facts div { display:flex; justify-content:space-between; gap:16px; padding:9px 0; border-top:1px solid var(--card); } .facts dt { color:var(--mid); } .facts dd { margin:0; text-align:right; }
+  a.row { color:inherit; text-decoration:none; } #page-manage .section { margin-top:26px; } #page-manage .section:first-child { margin-top:10px; } #page-devices .state { margin:4px 0 24px; } .outline:disabled { color:var(--off); border-color:var(--off); }
+  .field { display:block; color:var(--mid); font-size:14px; margin-top:30px; } .field input { display:block; width:100%; margin-top:6px; padding:9px 6px; font:18px Cabin,sans-serif; color:var(--text); background:none; border:0; border-left:1px solid var(--line); border-bottom:1px solid var(--line); border-radius:0; -webkit-user-select:text; user-select:text; }
+  #sheetNote { text-align:center; margin:-34px 6px 26px; min-height:66px; line-height:1.35; }
   details { margin-top:22px; } summary { color:var(--mid); padding:8px 0; }
   pre { background:var(--card); border-radius:8px; padding:10px; font:11px/1.5 ui-monospace,Menlo,monospace; max-height:300px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text; }
   .legal { font-size:16.5px; line-height:1.55; -webkit-user-select:text; user-select:text; } .legal h2 { font-size:17px; margin:26px 0 4px; } .legal p { margin:0 0 10px; } .legal .small { color:var(--mid); font-size:14px; }
@@ -103,7 +106,7 @@
     <svg class="logo" role="img" aria-label="Dometic" viewBox="0 0 1326 180"><use href="#logo"/></svg>
     <div class="unofficial">UNOFFICIAL</div>
   </div>
-  <div class="section"><b>CFX3</b><span id="status" class="state" role="status">Not connected</span></div>
+  <div class="section"><b data-name>CFX3</b><span id="status" class="state" role="status">Not connected</span></div>
   <div id="alert" class="banner" role="alert" hidden></div>
   <div class="card" id="fridge"><div class="live">
     <div id="source"></div>
@@ -119,15 +122,37 @@
 </div></main>
 
 <section class="page" id="page-devices" hidden><header><div><button data-back aria-label="Back"><svg width="14" viewBox="0 0 14 26"><path d="M13 1 1 13l12 12" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><h1>Devices</h1></div></header><div class="wrap">
-  <div class="row"><svg width="32" viewBox="0 0 32 26" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1" y="1" width="30" height="24" rx="1.500"/><path d="M1 5h30M16 8.500v13M10.500 11.800l11 6.400M21.500 11.800l-11 6.400"/></svg><span id="devName">CFX3</span><span id="status2" class="v state">Not connected</span></div>
-  <dl id="facts" class="facts"></dl>
+  <button class="row" data-page="manage"><svg width="32" viewBox="0 0 32 26" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1" y="1" width="30" height="24" rx="1.500"/><path d="M1 5h30M16 8.500v13M10.500 11.800l11 6.400M21.500 11.800l-11 6.400"/></svg><span data-name>CFX3</span><span class="v">Manage</span><svg class="go" viewBox="0 0 9 16"><use href="#go"/></svg></button>
+  <p id="status2" class="state"></p>
   <button id="connect2" class="outline">Connect</button>
   <button id="any" class="outline">Add new device</button>
-  <details><summary>Test log</summary><button id="copy" class="outline">Copy log</button><pre id="log"></pre></details>
+</div></section>
+
+<section class="page" id="page-manage" hidden><header><div><button data-back aria-label="Back"><svg width="14" viewBox="0 0 14 26"><path d="M13 1 1 13l12 12" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><h1 data-name>CFX3</h1></div></header><div class="wrap">
+  <div class="section"><b>DEVICE INFORMATION</b></div>
+  <button class="row" data-page="info"><svg width="32" viewBox="0 0 32 26" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1" y="1" width="30" height="24" rx="1.500"/><path d="M1 5h30M16 8.500v13M10.500 11.800l11 6.400M21.500 11.800l-11 6.400"/></svg><span data-name>CFX3</span><span class="v">Edit</span><svg class="go" viewBox="0 0 9 16"><use href="#go"/></svg></button>
+  <div class="section"><b>SETTINGS</b></div>
+  <button class="row" id="battery">Battery protection<span class="v" id="batteryNow">--</span><svg class="go" viewBox="0 0 9 16"><use href="#go"/></svg></button>
+  <div class="section"><b>SUPPORT</b></div>
+  <a class="row" href="https://media.dometic.com/externalassets/dometic-cfx3-55im_9600024620_92240.pdf" target="_blank" rel="noopener">User Manual<span class="v">Dometic’s website</span><svg class="go" viewBox="0 0 9 16"><use href="#go"/></svg></a>
+  <div class="section"><b>ADVANCED</b></div>
+  <button class="row" data-page="diag">Diagnostics<span class="v"></span><svg class="go" viewBox="0 0 9 16"><use href="#go"/></svg></button>
+  <button class="row" id="remove">Remove<span class="v"></span><svg class="go" viewBox="0 0 9 16"><use href="#go"/></svg></button>
+</div></section>
+
+<section class="page" id="page-info" hidden><header><div><button data-back aria-label="Back"><svg width="14" viewBox="0 0 14 26"><path d="M13 1 1 13l12 12" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><h1>Device Information</h1></div></header><div class="wrap">
+  <label class="field">Name<input id="nameBox" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false"></label>
+  <p class="note">Only changes the name shown in this app, not in the fridge.</p>
+  <button id="nameSave" class="outline" disabled>Save</button>
+</div></section>
+
+<section class="page" id="page-diag" hidden><header><div><button data-back aria-label="Back"><svg width="14" viewBox="0 0 14 26"><path d="M13 1 1 13l12 12" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><h1>Diagnostics</h1></div></header><div class="wrap">
+  <dl id="facts" class="facts"></dl>
+  <details open><summary>Test log</summary><button id="copy" class="outline">Copy log</button><pre id="log"></pre></details>
 </div></section>
 
 <section class="page" id="page-history" hidden><header><div><button data-back aria-label="Back"><svg width="14" viewBox="0 0 14 26"><path d="M13 1 1 13l12 12" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><h1>History</h1></div></header><div class="wrap">
-  <div class="section"><b>CFX3</b></div>
+  <div class="section"><b data-name>CFX3</b></div>
   <div id="histPic"></div>
   <div class="legend" id="tempLegend">Temperature (°C)</div><div id="tempChart"></div><div class="tabs" id="tempTabs"></div>
   <div class="legend">Ah/h</div><div id="ampChart"></div>
@@ -167,14 +192,14 @@
   <button class="row" data-page="settings">App Settings<svg class="go v" viewBox="0 0 9 16"><use href="#go"/></svg></button>
   <footer id="ver"></footer>
 </dialog>
-<dialog id="sheet" autofocus aria-labelledby="sheetTitle"><h2 id="sheetTitle"></h2><div id="wheelBox"><div id="wheel" tabindex="0" role="listbox" aria-labelledby="sheetTitle"></div></div><button id="sheetApply" class="outline">Apply</button></dialog>
-<dialog id="ask" autofocus aria-labelledby="askTitle"><h2 id="askTitle">Turn off the fridge?</h2><p>Everything inside will start warming up.</p><button id="askNo" class="outline">Keep it on</button><button id="askYes" class="outline">Turn it off</button></dialog>
+<dialog id="sheet" autofocus aria-labelledby="sheetTitle"><h2 id="sheetTitle"></h2><div id="wheelBox"><div id="wheel" tabindex="0" role="listbox" aria-labelledby="sheetTitle"></div></div><p id="sheetNote" hidden></p><button id="sheetApply" class="outline">Apply</button></dialog>
+<dialog id="ask" autofocus aria-labelledby="askTitle"><h2 id="askTitle"></h2><p id="askText"></p><button id="askNo" class="outline">Keep it on</button><button id="askYes" class="outline">Turn it off</button></dialog>
 <div id="toast" role="status" hidden></div>
 <script>
 "use strict";
-/* Dometic CFX3 "DDM1" protocol over Bluetooth. It can change three things: the temperature, the ice maker, and the power switch.
+/* Dometic CFX3 "DDM1" protocol over Bluetooth. It can change four things: the temperature, the ice maker, the power switch and the battery protection.
    Protocol facts come from MIT-licensed work by philippe-a11y, phil-gao and icodeforyou. */
-const VERSION = "4.3";
+const VERSION = "4.4";
 const SERVICE = "537a0300-0995-481f-926c-1604e23fd515";
 const WRITE   = "537a0301-0995-481f-926c-1604e23fd515";
 const NOTIFY  = "537a0302-0995-481f-926c-1604e23fd515";
@@ -196,6 +221,7 @@ const TOPICS = {
   "00080101": ["doorOpen", bool],   "00800101": ["range", range],     "00000201": ["unit", byte],
   "00000301": ["power", bool],      "00010301": ["volts", i16],       "00020301": ["batteryProtection", byte],
   "00030301": ["compressor", bool], "00050301": ["source", byte],     "00060301": ["iceMaker", bool],
+  "00010601": ["wifi", bool],
   // the last ones are only asked for when the History page is open
   "00400101": ["tempsHour", history, 1], "00410101": ["tempsDay", history, 1], "00420101": ["tempsWeek", history, 1],
   "00400301": ["ampsHour", history, 1],  "00410301": ["ampsDay", history, 1],  "00420301": ["ampsWeek", history, 1],
@@ -242,11 +268,12 @@ class Session {
     }
   }
 }
-/* Safety: the only frames allowed out. Three things may be changed: the set temperature, in whole degrees
-   from -22 to 10 (the limits this fridge reports), the ice maker, and the power. Everything else is refused. */
+/* Safety: the only frames allowed out. Four things may be changed: the set temperature, in whole degrees
+   from -22 to 10 (the limits this fridge reports), the ice maker, the power, and the battery protection level. Everything else is refused. */
 const SET_TEMP = "00020101", COLDEST = -22, WARMEST = 10;
 const ICE = "00060301", iceFrame = on => [PUBLISH, ...unhex(ICE), on ? 1 : 0];
 const POWER = "00000301", powerFrame = on => [PUBLISH, ...unhex(POWER), on ? 1 : 0];
+const BATTERY = "00020301", batteryFrame = v => [PUBLISH, ...unhex(BATTERY), v];
 const ZONE = "00000101", zoneOnFrame = [PUBLISH, ...unhex(ZONE), 1];
 const setTempFrame = c => { const v = (c * 10) & 0xffff; return [PUBLISH, ...unhex(SET_TEMP), v & 255, v >> 8]; };
 function allowed(f) {
@@ -256,6 +283,7 @@ function allowed(f) {
   }
   if (f.length === 6 && f[0] === PUBLISH && [ICE, POWER].includes(hex(f.slice(1, 5)))) return f[5] === 0 || f[5] === 1;
   if (f.length === 6 && f[0] === PUBLISH && hex(f.slice(1, 5)) === ZONE) return f[5] === 1;
+  if (f.length === 6 && f[0] === PUBLISH && hex(f.slice(1, 5)) === BATTERY) return [0, 1, 2].includes(f[5]);
   if (f.length === 1) return [PING, HELLO, ACK].includes(f[0]);
   return f.length === 5 && f[0] === SUBSCRIBE && hex(f.slice(1)) in TOPICS;
 }
@@ -268,7 +296,7 @@ function log(s) {
   if (lines.length > 600) lines.splice(1, 1);
   $("log").textContent = lines.join("\n");
 }
-function status(s, cls = "") { for (const id of ["status", "status2"]) { $(id).textContent = s; $(id).className = (id === "status2" ? "v " : "") + "state " + cls; } }
+function status(s, cls = "") { for (const id of ["status", "status2"]) { $(id).textContent = s; $(id).className = "state " + cls; } }
 let toastTimer = 0;
 function toast(s, ms = 3500) { $("toast").textContent = s; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, ms); }
 
@@ -276,11 +304,11 @@ let session = null, device = null, remembered = false, lastSeen = 0, timer = nul
 let lastTick = 0, lastPing = 0, graceUntil = 0, wasLive = false, setting = "", retried = false, linked = false, busyLink = false, stopped = false;
 
 /* choices kept on this phone */
-const prefs = { unit: "C", theme: "Dark" };
+const prefs = { unit: "C", theme: "Dark", name: "CFX3" };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("fridge") || "{}")); } catch { /* storage off: use the defaults */ }
 function storePrefs() { try { localStorage.setItem("fridge", JSON.stringify(prefs)); } catch { /* not kept */ } }
 function savePrefs() { storePrefs(); applyPrefs(); render(); }
-function rememberFridge(dev) { if (dev.id && prefs.id !== dev.id) { prefs.id = dev.id; storePrefs(); } }
+function rememberFridge(dev) { if (prefs.removed || (dev.id && prefs.id !== dev.id)) { prefs.id = dev.id; delete prefs.removed; storePrefs(); } }
 const lightPhone = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: light)") : { matches: false, addEventListener() {} };
 function applyPrefs() {
   const light = prefs.theme === "Light" || (prefs.theme === "System" && lightPhone.matches);
@@ -329,14 +357,17 @@ function render() {
   $("alert").hidden = !warn.length; if ($("alert").textContent !== warn.join(" · ")) $("alert").textContent = warn.join(" · ");
   const rows = [
     ["Compressor", yes(s.compressor, "Running", "Idle")], ["Lid", yes(s.doorOpen, "Open", "Closed")],
-    ["Voltage", s.volts === undefined ? "--" : s.volts.toFixed(1) + " V"], ["Battery protection", pick(s.batteryProtection, ["Low", "Medium", "High"])],
+    ["Voltage", s.volts === undefined ? "--" : s.volts.toFixed(1) + " V"], ["Bluetooth name", (device && device.name) || "--"], ["WiFi", yes(s.wifi, "On", "Off")],
     ["Allowed range", s.range ? deg(s.range[0]) + " to " + deg(s.range[1]) : "--"],
     ["Faults", faults.length ? faults.join(", ") : Object.keys(s).some(k => k.startsWith("fault:")) ? "None" : "--"],
     ["Model", s.model || "--"], ["Firmware", s.firmware || "--"],
   ];
   $("facts").innerHTML = "";
   for (const [k, v] of rows) { const d = document.createElement("div"), a = document.createElement("dt"), b = document.createElement("dd"); a.textContent = k; b.textContent = v; d.append(a, b); $("facts").append(d); }
-  $("devName").textContent = (device && device.name) || "CFX3";
+  for (const el of document.querySelectorAll("[data-name]")) if (el.textContent !== prefs.name) el.textContent = prefs.name;
+  $("batteryNow").textContent = pick(s.batteryProtection, LEVELS);
+  $("battery").disabled = !(ready && s.batteryProtection !== undefined);
+  $("remove").disabled = !device;
   if (!$("page-history").hidden) drawHistory();
 }
 function buttons(busy, connected) {
@@ -344,7 +375,7 @@ function buttons(busy, connected) {
   $("connect").hidden = connected;
   $("connect").textContent = busy ? "Cancel" : "Connect";
   $("connect2").textContent = connected ? "Disconnect" : busy ? "Cancel" : "Connect";
-  $("any").hidden = busy || connected;
+  $("any").hidden = busy;
 }
 
 /* The fridge says "ok" to a change but doesn't repeat the new value, so ask for it and only then call it done. */
@@ -369,6 +400,11 @@ async function change(what, frame, topic, key, target, good) {
   return done;
 }
 const setTemp = c => change("temperature", setTempFrame(c), SET_TEMP, "setTemp", c, "Set to " + deg(c));
+const LEVELS = ["Low", "Medium", "High"], LEVEL_NOTES = [
+  "Only for a separate camping or deep-cycle battery. On the battery that starts your vehicle, you could end up unable to start it.",
+  "Good for most vehicles when running from the starter battery. Runs longer than High.",
+  "Safest for a starter battery. With the engine off, the fridge stops early to save the battery."];
+const setBattery = v => change("battery protection", batteryFrame(v), BATTERY, "batteryProtection", v, "Battery protection: " + LEVELS[v]);
 async function setPower(on) {
   const s = session.state;
   if (!on) return change("power", powerFrame(false), POWER, "power", false, "Fridge off");
@@ -382,6 +418,7 @@ for (const id of ["menu", "sheet", "ask"]) closeOnShade($(id));
 let histTimer = null;
 function askHistory() { if (wasLive) for (const k of Object.keys(TOPICS)) if (TOPICS[k][2]) session.send([SUBSCRIBE, ...unhex(k)]); }
 function openPage(name) {
+  if (name === "info") { $("nameBox").value = prefs.name; $("nameSave").disabled = true; }
   $("menu").close(); $("page-" + name).hidden = false; $("page-" + name).scrollTop = 0;
   if (name === "history") { askHistory(); clearInterval(histTimer); histTimer = setInterval(askHistory, 60000); }
   render();
@@ -403,6 +440,7 @@ function shapeWheel() {
     face.style.transform = `translateY(${-Math.sign(d) * Math.max(0, a - 1) * 15}px) scale(${1 - Math.min(a, 1) * .12}, ${(1 - Math.min(a, 1) * .12) * (a > 1 ? 1 - (a - 1) * .45 : 1)})`;
     el.setAttribute("aria-selected", String(i === chosen));
   });
+  const note = sheetItems[chosen]?.note; $("sheetNote").hidden = !note; if (note && $("sheetNote").textContent !== note) $("sheetNote").textContent = note;
 }
 function openSheet(title, items, current, done) {
   sheetItems = items; sheetDone = done;
@@ -425,9 +463,21 @@ $("draw").onclick = () => {
 };
 $("setUnit").onclick = () => openSheet("Temperature unit", [{ label: "°C", value: "C" }, { label: "°F", value: "F" }], prefs.unit, v => { prefs.unit = v; savePrefs(); });
 $("setTheme").onclick = () => openSheet("Theme", ["Light", "Dark", "System"].map(v => ({ label: v, value: v })), prefs.theme, v => { prefs.theme = v; savePrefs(); });
-$("power").onclick = () => isOn(session.state) ? $("ask").showModal() : setPower(true);
+let askDone = null;
+function ask(title, text, no, yesText, done) { $("askTitle").textContent = title; $("askText").textContent = text; $("askNo").textContent = no; $("askYes").textContent = yesText; askDone = done; $("ask").showModal(); }
 $("askNo").onclick = () => $("ask").close();
-$("askYes").onclick = () => { $("ask").close(); setPower(false); };
+$("askYes").onclick = () => { $("ask").close(); askDone(); };
+$("power").onclick = () => isOn(session.state) ? ask("Turn off the fridge?", "Everything inside will start warming up.", "Keep it on", "Turn it off", () => setPower(false)) : setPower(true);
+$("battery").onclick = () => openSheet("Battery protection", [2, 1, 0].map(v => ({ label: LEVELS[v], value: v, note: LEVEL_NOTES[v] })), session.state.batteryProtection, v => { if (v !== session?.state.batteryProtection) setBattery(v); });
+$("remove").onclick = () => ask("Remove this fridge?", "The app forgets it, and you pick it from the list next time. Nothing changes on the fridge.", "Keep it", "Remove", () => {
+  const old = device;
+  lost("Fridge removed", true); device = null; session = null;
+  delete prefs.id; prefs.removed = true; prefs.name = "CFX3"; storePrefs();
+  if (old && old.forget) Promise.resolve(old.forget()).catch(e => log("Forget: " + describe(e)));
+  $("page-manage").hidden = true; render();
+});
+$("nameBox").oninput = () => { const n = $("nameBox").value.trim(); $("nameSave").disabled = !n || n === prefs.name; };
+$("nameSave").onclick = () => { prefs.name = $("nameBox").value.trim(); savePrefs(); $("nameBox").blur(); $("page-info").hidden = true; toast("Name saved", 2000); };
 $("ice").onclick = () => { const on = !session.state.iceMaker; change("ice maker", iceFrame(on), ICE, "iceMaker", on, "Ice maker " + (on ? "on" : "off")); };
 
 /* ---------- history ---------- */
@@ -624,7 +674,7 @@ const linkButton = () => {
   if (linked || busyLink) lost("Stopped by you", true); else connect(false);
 };
 $("connect").onclick = linkButton; $("connect2").onclick = linkButton;
-$("any").onclick = () => connect(true);
+$("any").onclick = () => { if (linked) lost("Choosing another fridge", true); connect(true); };
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(lines.join("\n")); $("copy").textContent = "Copied"; }
   catch { getSelection().selectAllChildren($("log")); $("copy").textContent = "Selected: now tap Copy"; }
@@ -647,7 +697,7 @@ if (navigator.bluetooth && navigator.bluetooth.getDevices)
     const known = all.filter(d => (d.id && d.id === prefs.id) || /^CFX3/i.test(d.name || ""));
     const mine = known.find(d => d.id && d.id === prefs.id) || (known.length === 1 ? known[0] : null);       // the last one used, or the only one
     log("Remembered fridges: " + known.length + ", can listen: " + (mine && mine.watchAdvertisements ? "yes" : "no"));
-    if (!device && !busyLink && mine) { device = mine; remembered = true; render(); connectAlone("Opened"); }
+    if (!device && !busyLink && mine && !prefs.removed) { device = mine; remembered = true; render(); connectAlone("Opened"); }
   }, e => log("Remembered fridges: not available, " + describe(e)));
 if ("serviceWorker" in navigator && location.protocol === "https:")
   navigator.serviceWorker.register("sw.js").then(() => log("Offline copy: ready"), e => log("Offline copy: failed, " + describe(e)));
