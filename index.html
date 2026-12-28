@@ -174,7 +174,7 @@
 "use strict";
 /* Dometic CFX3 "DDM1" protocol over Bluetooth. It can change three things: the temperature, the ice maker, and the power switch.
    Protocol facts come from MIT-licensed work by philippe-a11y, phil-gao and icodeforyou. */
-const VERSION = "4.1";
+const VERSION = "4.2";
 const SERVICE = "537a0300-0995-481f-926c-1604e23fd515";
 const WRITE   = "537a0301-0995-481f-926c-1604e23fd515";
 const NOTIFY  = "537a0302-0995-481f-926c-1604e23fd515";
@@ -278,7 +278,9 @@ let lastTick = 0, lastPing = 0, graceUntil = 0, wasLive = false, setting = "", r
 /* choices kept on this phone */
 const prefs = { unit: "C", theme: "Dark" };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("fridge") || "{}")); } catch { /* storage off: use the defaults */ }
-function savePrefs() { try { localStorage.setItem("fridge", JSON.stringify(prefs)); } catch { /* not kept */ } applyPrefs(); render(); }
+function storePrefs() { try { localStorage.setItem("fridge", JSON.stringify(prefs)); } catch { /* not kept */ } }
+function savePrefs() { storePrefs(); applyPrefs(); render(); }
+function rememberFridge(dev) { if (dev.id && prefs.id !== dev.id) { prefs.id = dev.id; storePrefs(); } }
 const lightPhone = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: light)") : { matches: false, addEventListener() {} };
 function applyPrefs() {
   const light = prefs.theme === "Light" || (prefs.theme === "System" && lightPhone.matches);
@@ -463,7 +465,33 @@ function withTimeout(promise, ms, what) {
     .finally(() => clearTimeout(t));
 }
 
-async function connect(choose) {
+/* Connect to a fridge we already know, without showing the list. A fridge remembered from an earlier visit often can't
+   be reached until the phone has heard from it again, so if the direct way fails: listen for it, then try again. */
+async function connectKnown(dev, mine) {
+  const go = async () => {
+    try { return await withTimeout(dev.gatt.connect(), 20000, "Connecting"); }
+    catch (e) { log("Direct connection failed: " + describe(e)); if (/too long/.test(describe(e))) { hangUp(dev); await new Promise(r => setTimeout(r, 500)); } return null; }
+  };
+  let server = await go();
+  if (server || mine !== attempt) return server;
+  if (!dev.watchAdvertisements) { log("This browser can't listen for the fridge"); return null; }
+  status("Looking for your fridge…"); log("Listening for the fridge");
+  const stop = new AbortController();
+  let heard = () => {};
+  try {
+    const signal = new Promise(r => { heard = () => r(); dev.addEventListener("advertisementreceived", heard); });
+    await withTimeout(Promise.all([dev.watchAdvertisements({ signal: stop.signal }), signal]), 15000, "Listening");
+    log("Heard the fridge");
+  } catch (e) { log("Listening failed: " + describe(e)); return null; }
+  finally { dev.removeEventListener("advertisementreceived", heard); stop.abort(); }
+  for (let i = 0; i < 3 && !server && mine === attempt; i++) {
+    if (i) await new Promise(r => setTimeout(r, 1000));
+    if (mine === attempt) { status("Connecting…"); server = await go(); }
+  }
+  return server;
+}
+
+async function connect(choose, auto) {
   $("msg").textContent = "";
   session = null; wasLive = false; setting = ""; render();
   if (!navigator.bluetooth) {
@@ -474,6 +502,14 @@ async function connect(choose) {
   let step = "choosing the fridge", dev = choose ? null : device;
   buttons(true, false);
   try {
+    let server = null;
+    if (dev) {
+      step = "connecting"; status("Connecting…"); log("Connecting to the remembered fridge");
+      server = await connectKnown(dev, mine);
+      if (mine !== attempt) return;
+      if (!server && auto) throw new Error("The fridge is out of reach. Get closer, then tap Connect.");
+      if (!server) { log("Showing the list instead"); dev = null; step = "choosing the fridge"; }
+    }
     if (!dev) {
       status("Choose your fridge");
       // Bluefy lists nothing when asked to filter by name, so there it shows every device nearby.
@@ -484,11 +520,13 @@ async function connect(choose) {
       device = dev; remembered = false;
       log("Chosen: " + (dev.name || "(no name)"));
     }
-    dev.addEventListener("gattserverdisconnected", () => { if (mine === attempt) lost(session && session.ready ? "The fridge disconnected" : "The fridge disconnected while " + step); });
-
-    step = "connecting"; status("Connecting…"); log("Connecting");
-    const server = await withTimeout(dev.gatt.connect(), 90000, "Connecting");
+    if (!server) {
+      step = "connecting"; status("Connecting…"); log("Connecting");
+      server = await withTimeout(dev.gatt.connect(), 90000, "Connecting");
+    }
+    if (mine !== attempt) return;
     log("Connected");
+    dev.addEventListener("gattserverdisconnected", () => { if (mine === attempt) lost(session && session.ready ? "The fridge disconnected" : "The fridge disconnected while " + step); });
     step = "finding the fridge service (pairing)"; status("Pairing…");
     const service = await withTimeout(server.getPrimaryService(SERVICE), 60000, "Pairing");
     log("Service found");
@@ -521,6 +559,7 @@ async function connect(choose) {
     await withTimeout(rx.startNotifications(), 60000, "Turning on updates");
     log("Updates on");
     if (mine !== attempt) return;
+    remembered = false; rememberFridge(dev);
     buttons(false, true);
     status("Saying hello…");
     session.start();
@@ -533,7 +572,6 @@ async function connect(choose) {
     const cancelled = !dev;                                     // chooser closed without picking
     attempt++;
     hangUp(dev);
-    if (remembered) { device = null; remembered = false; }      // next try shows the list again
     status("Not connected"); buttons(false, false);
     $("msg").textContent = cancelled ? "No fridge was chosen." : "Stopped while " + step + ".\n" + describe(e);
   }
@@ -574,7 +612,7 @@ function lost(why, onPurpose) {
     retried = true;
     const now = attempt;
     status("Reconnecting…");
-    setTimeout(() => { if (now === attempt) connect(false); }, 1500);
+    setTimeout(() => { if (now === attempt) connect(false, true); }, 1500);
   }
 }
 
@@ -593,9 +631,10 @@ log(navigator.userAgent);
 /* If the browser remembers a fridge from last time, Connect can skip the list. */
 if (navigator.bluetooth && navigator.bluetooth.getDevices)
   navigator.bluetooth.getDevices().then(all => {
-    const known = all.filter(d => /^CFX3/i.test(d.name || ""));
-    log("Remembered fridges: " + known.length);
-    if (!device && known.length === 1) { device = known[0]; remembered = true; render(); }
+    const known = all.filter(d => (d.id && d.id === prefs.id) || /^CFX3/i.test(d.name || ""));
+    const mine = known.find(d => d.id && d.id === prefs.id) || (known.length === 1 ? known[0] : null);       // the last one used, or the only one
+    log("Remembered fridges: " + known.length + ", can listen: " + (mine && mine.watchAdvertisements ? "yes" : "no"));
+    if (!device && mine) { device = mine; remembered = true; render(); }
   }, e => log("Remembered fridges: not available, " + describe(e)));
 if ("serviceWorker" in navigator && location.protocol === "https:")
   navigator.serviceWorker.register("sw.js").then(() => log("Offline copy: ready"), e => log("Offline copy: failed, " + describe(e)));
