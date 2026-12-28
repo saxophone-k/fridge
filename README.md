@@ -1,113 +1,115 @@
-**English** | [Français](README.fr.md)
+**Français** | [English](README.en.md)
 
-# CFX3 Fridge: control your Dometic CFX3 over Bluetooth, no account needed
+# CFX3 Fridge : contrôle ton Dometic CFX3 en Bluetooth, sans compte
 
-An unofficial app for Dometic CFX3 coolers. It runs in your phone's browser and talks straight to your fridge over Bluetooth.
+Une app non officielle pour les glacières Dometic CFX3. Elle roule dans le navigateur de ton téléphone et parle directement à ton frigo en Bluetooth.
 
-**No account. No subscription. No Dometic server. Works with no cell signal.**
+**Pas de compte. Pas d'abonnement. Pas de serveur Dometic. Fonctionne sans réseau cellulaire.**
 
-👉 **[Open the app](https://saxophone-k.github.io/fridge/)** (follow the setup below first): `https://saxophone-k.github.io/fridge/`
+👉 **[Ouvrir l'app](https://saxophone-k.github.io/fridge/)** (fais d'abord l'installation ci-dessous) : `https://saxophone-k.github.io/fridge/`
 
-![The app: main screen, setting the temperature, history and settings](screenshots.png)
+![L'app : écran principal, réglage de la température, historique et réglages](screenshots.png)
 
-## Why this exists
+L'app est en anglais. Les boutons sont donc nommés ici comme tu les verras à l'écran.
 
-Dometic is replacing its old Mobile Cooling app with a new one that asks you to register an account. We bought fridges we could monitor and control with our phones. This keeps it that way.
+## Pourquoi ça existe
 
-## What it does
+Dometic remplace son ancienne app Mobile Cooling par une nouvelle qui demande de créer un compte. On a acheté des frigos qu'on pouvait surveiller et contrôler avec notre téléphone. Cette app permet de continuer.
 
-- Shows the temperature, and warns you if the lid is open or the fridge reports a fault
-- Sets the temperature
-- Turns the fridge and the ice maker on or off
-- Sets the battery protection level
-- Shows the temperature history (hour, day, week)
-- Shows the voltage and power use when running on DC
+## Ce que ça fait
 
-## Will it work with my fridge?
+- Affiche la température, et t'avertit si le couvercle est ouvert ou si le frigo signale un problème
+- Règle la température
+- Allume et éteint le frigo et la machine à glace
+- Règle le niveau de protection de la batterie
+- Affiche l'historique de température (heure, jour, semaine)
+- Affiche le voltage et la consommation quand le frigo est branché en 12/24 V (DC)
 
-| Fridge | Status |
+## Est-ce que ça marche avec mon frigo ?
+
+| Frigo | État |
 |---|---|
-| CFX3 55IM | ✅ Tested on one real fridge (firmware V1.300) |
-| CFX3 25, 35, 45, 55, 100 (one compartment) | 🤞 Should work, not tested by us. Tell us! |
-| CFX3 75DZ, 95DZ (two compartments) | ⚠️ Not supported: it only shows the first compartment |
-| CFX2, CFX5 and others | ❌ No, they speak a different Bluetooth language |
+| CFX3 55IM | ✅ Testé sur un vrai frigo (firmware V1.300) |
+| CFX3 25, 35, 45, 55, 100 (un compartiment) | 🤞 Devrait marcher, pas testé par nous. Donne-nous des nouvelles ! |
+| CFX3 75DZ, 95DZ (deux compartiments) | ⚠️ Pas pris en charge : affiche seulement le premier compartiment |
+| CFX2, CFX5 et autres | ❌ Non, ils parlent un autre langage Bluetooth |
 
-| Phone | Status |
+| Téléphone | État |
 |---|---|
-| iPhone, Safari with the free beacio extension | ✅ Tested, also with no signal |
-| Android, Chrome | 🤞 Should work, not tested by us |
+| iPhone, Safari avec l'extension gratuite beacio | ✅ Testé, même sans réseau |
+| Android, Chrome | 🤞 Devrait marcher, pas testé par nous |
 
-The app sets temperatures from -22 °C to 10 °C.
+L'app règle la température de -22 °C à 10 °C.
 
-## Setup on iPhone (about 5 minutes, once, with internet)
+## Installation sur iPhone (environ 5 minutes, une seule fois, avec Internet)
 
-Needs iOS 18 or newer. Safari can't use Bluetooth on its own, so a free add-on called **beacio** does that part. It's made by someone else, not by us.
+Il faut iOS 18 ou plus récent. Safari ne peut pas utiliser le Bluetooth tout seul, alors une extension gratuite appelée **beacio** s'en charge. Elle est faite par quelqu'un d'autre, pas par nous.
 
-**1. Get beacio**
-1. Install [beacio from the App Store](https://apps.apple.com/app/id6761301368).
-2. **Open it once** and allow Bluetooth when the iPhone asks.
+**1. Installer beacio**
+1. Installe [beacio à partir de l'App Store](https://apps.apple.com/app/id6761301368).
+2. **Ouvre-la une fois** et autorise le Bluetooth quand l'iPhone le demande.
 
-**2. Turn it on in Safari**
-1. In **Safari** (not Chrome or Brave), open https://saxophone-k.github.io/fridge/
-2. Tap the **page menu** button at the left of the address bar → **Manage Extensions** → turn on **beacio** → **Done**.
-3. Tap the page menu again → **beacio** → **Always Allow…** and choose this website. You don't have to allow it everywhere.
-4. If you see **Enable Web Bluetooth**, tap it.
-5. Reload the page.
+**2. L'activer dans Safari**
+1. Dans **Safari** (pas Chrome ni Brave), ouvre https://saxophone-k.github.io/fridge/
+2. Touche le bouton du **menu de la page**, à gauche de la barre d'adresse → **Gérer les extensions** (Manage Extensions) → active **beacio** → **OK** (Done).
+3. Touche encore le menu de la page → **beacio** → **Toujours autoriser…** (Always Allow…) et choisis ce site. Pas besoin de l'autoriser partout.
+4. Si tu vois **Enable Web Bluetooth**, touche-le.
+5. Recharge la page.
 
-**3. Pair your fridge**
-1. Close the Dometic app completely. The fridge only talks to one app at a time.
-2. On the fridge, press ▲ or ▼ to open the menu, choose **Bluetooth**, then **PAIR**, then **OK**. The Bluetooth symbol blinks.
-3. In the app, tap **Connect** and choose the name starting with **CFX3**. Accept if the iPhone asks to pair.
+**3. Jumeler ton frigo**
+1. Ferme complètement l'app Dometic. Le frigo parle à une seule app à la fois.
+2. Sur le frigo, appuie sur ▲ ou ▼ pour ouvrir le menu, choisis **Bluetooth**, puis **PAIR**, puis **OK**. Le symbole Bluetooth clignote.
+3. Dans l'app, touche **Connect** et choisis le nom qui commence par **CFX3**. Accepte si l'iPhone demande de jumeler.
 
-When the top right says **Live**, you're done. Next time, it connects by itself.
+Quand tu vois **Live** en haut à droite, c'est fait. La prochaine fois, l'app se connecte toute seule.
 
-**4. Optional: an icon on your Home Screen**
+**4. Facultatif : une icône sur ton écran d'accueil**
 
-Safari's own "Add to Home Screen" app mode won't work, because add-ons don't run there. Use Apple's **Shortcuts** app instead:
-1. In **Shortcuts**, tap **+** and add the action **Open URLs**.
-2. Paste this address: `x-safari-https://saxophone-k.github.io/fridge/`
-3. Name it, then choose **Add to Home Screen**.
+La fonction « Sur l'écran d'accueil » de Safari, en mode app, ne marchera pas, parce que les extensions n'y roulent pas. Utilise plutôt l'app **Raccourcis** (Shortcuts) d'Apple :
+1. Dans **Raccourcis**, touche **+** et ajoute l'action qui ouvre une URL (**Open URLs** en anglais).
+2. Colle cette adresse : `x-safari-https://saxophone-k.github.io/fridge/`
+3. Donne-lui un nom, puis choisis **Sur l'écran d'accueil** (Add to Home Screen).
 
-## Setup on Android (not tested yet)
+## Installation sur Android (pas encore testée)
 
-1. In **Chrome**, open https://saxophone-k.github.io/fridge/
-2. Close the Dometic app, and put the fridge in **PAIR** mode (step 3 above).
-3. Tap **Connect** and choose your fridge.
+1. Dans **Chrome**, ouvre https://saxophone-k.github.io/fridge/
+2. Ferme l'app Dometic et mets le frigo en mode **PAIR** (étape 3 ci-dessus).
+3. Touche **Connect** et choisis ton frigo.
 
-You may have to choose it from the list each time.
+Tu devras peut-être le choisir dans la liste chaque fois.
 
-## Before you go off-grid
+## Avant de partir dans le bois
 
-1. Open the app once **with internet**.
-2. Go to ☰ → **Devices** → **Manage** → **Diagnostics**. **Opens offline** must say **Yes**. If not, reload the page.
-3. Try it at home in Airplane Mode, with Bluetooth on.
+1. Ouvre l'app une fois **avec Internet**.
+2. Va dans ☰ → **Devices** → **Manage** → **Diagnostics**. **Opens offline** doit indiquer **Yes**. Sinon, recharge la page.
+3. Essaie-la à la maison en mode Avion, avec le Bluetooth allumé.
 
-Safari may delete the saved page if you don't use it for about a week, so do this before each trip.
+Safari peut effacer la page enregistrée si tu ne l'utilises pas pendant environ une semaine, alors refais ces étapes avant chaque voyage.
 
-## Something's not working?
+## Quelque chose ne marche pas ?
 
-| Problem | Try this |
+| Problème | Essaie ceci |
 |---|---|
-| No list appears when I tap Connect | Open the beacio app once and allow Bluetooth. In Safari: page menu → beacio → **Enable Web Bluetooth**. Reload. |
-| My fridge isn't in the list | Close every other app that uses the fridge, wait a minute, then put it in **PAIR** mode again. |
-| "Can't find the fridge" | Get closer and wait a minute. The fridge hides for a bit after a disconnect. |
-| Another app can't connect | Tap **Disconnect** in ☰ → Devices, and close beacio. |
-| Still stuck | Open an [issue](https://github.com/saxophone-k/fridge/issues) with your fridge model, your phone and the log (☰ → Devices → Manage → Diagnostics → **Copy log**). The log doesn't contain your serial number or WiFi password. |
+| Aucune liste n'apparaît quand je touche Connect | Ouvre l'app beacio une fois et autorise le Bluetooth. Dans Safari : menu de la page → beacio → **Enable Web Bluetooth**. Recharge la page. |
+| Mon frigo n'est pas dans la liste | Ferme toutes les autres apps qui utilisent le frigo, attends une minute, puis remets-le en mode **PAIR**. |
+| « Can't find the fridge » | Approche-toi et attends une minute. Le frigo se cache un moment après une déconnexion. |
+| Une autre app n'arrive pas à se connecter | Touche **Disconnect** dans ☰ → Devices, et ferme beacio. |
+| Toujours bloqué | Ouvre un [signalement (issue)](https://github.com/saxophone-k/fridge/issues), en français ou en anglais, avec le modèle de ton frigo, ton téléphone et le journal (☰ → Devices → Manage → Diagnostics → **Copy log**). Le journal ne contient ni ton numéro de série ni ton mot de passe WiFi. |
 
-## Good to know
+## Bon à savoir
 
-- **Be careful with fridge firmware updates.** We don't know if a future one could break this.
-- **Battery protection:** use Medium or High if the fridge runs on the battery that starts your vehicle. Low is for a separate battery.
-- **Privacy:** this app has no analytics and never sends your fridge's data anywhere. GitHub, which hosts the page, sees visits like any website host. beacio has [its own privacy policy](https://beacio.com/privacy), and says it reports which websites use Bluetooth.
-- **No warranty.** This is a hobby project. The fridge's own screen is always right, so check it before trusting your food to this app.
+- **Attention aux mises à jour du firmware du frigo.** On ne sait pas si une prochaine version pourrait empêcher l'app de fonctionner.
+- **Protection de la batterie :** utilise Medium ou High si le frigo est branché sur la batterie qui démarre ton véhicule. Low est pour une batterie séparée.
+- **Vie privée :** cette app n'a aucun outil d'analyse et n'envoie jamais les données de ton frigo nulle part. GitHub, qui héberge la page, voit les visites comme n'importe quel hébergeur. beacio a [sa propre politique de confidentialité](https://beacio.com/privacy) et dit qu'elle signale quels sites utilisent le Bluetooth.
+- **Aucune garantie.** C'est un projet personnel. L'écran du frigo a toujours raison, alors vérifie-le avant de confier ta nourriture à cette app.
 
-## Thanks
+## Merci
 
-This stands on the work of people who decoded the fridge's Bluetooth language:
-[philippe-a11y](https://github.com/philippe-a11y/home-assistant-dometic-cfx), [phil-gao](https://github.com/phil-gao/cfx3-ble-logger) and [icodeforyou](https://github.com/icodeforyou/ha-dometic-ddm).
+Ce projet s'appuie sur le travail de gens qui ont décodé le langage Bluetooth du frigo :
+[philippe-a11y](https://github.com/philippe-a11y/home-assistant-dometic-cfx), [phil-gao](https://github.com/phil-gao/cfx3-ble-logger) et [icodeforyou](https://github.com/icodeforyou/ha-dometic-ddm).
 
-## License
+## Licence
 
-[MIT](LICENSE): use it, copy it, change it, share it. The font is [Cabin](LICENSE-FONT.txt) (SIL Open Font License).
+[MIT](LICENSE) : utilise-la, copie-la, modifie-la, partage-la. La police est [Cabin](LICENSE-FONT.txt) (SIL Open Font License).
 
-Not made, approved or supported by Dometic. The Dometic name and logo belong to Dometic and aren't covered by the MIT License.
+Ni fait, ni approuvé, ni soutenu par Dometic. Le nom et le logo Dometic appartiennent à Dometic et ne sont pas couverts par la licence MIT.
