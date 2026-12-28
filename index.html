@@ -199,7 +199,7 @@
 "use strict";
 /* Dometic CFX3 "DDM1" protocol over Bluetooth. It can change four things: the temperature, the ice maker, the power switch and the battery protection.
    Protocol facts come from MIT-licensed work by philippe-a11y, phil-gao and icodeforyou. */
-const VERSION = "4.4";
+const VERSION = "4.5";
 const SERVICE = "537a0300-0995-481f-926c-1604e23fd515";
 const WRITE   = "537a0301-0995-481f-926c-1604e23fd515";
 const NOTIFY  = "537a0302-0995-481f-926c-1604e23fd515";
@@ -301,7 +301,7 @@ let toastTimer = 0;
 function toast(s, ms = 3500) { $("toast").textContent = s; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, ms); }
 
 let session = null, device = null, remembered = false, lastSeen = 0, timer = null, attempt = 0;
-let lastTick = 0, lastPing = 0, graceUntil = 0, wasLive = false, setting = "", retried = false, linked = false, busyLink = false, stopped = false;
+let lastTick = 0, lastPing = 0, graceUntil = 0, wasLive = false, setting = "", retried = false, linked = false, busyLink = false, stopped = false, offline = "No";
 
 /* choices kept on this phone */
 const prefs = { unit: "C", theme: "Dark", name: "CFX3" };
@@ -357,7 +357,7 @@ function render() {
   $("alert").hidden = !warn.length; if ($("alert").textContent !== warn.join(" · ")) $("alert").textContent = warn.join(" · ");
   const rows = [
     ["Compressor", yes(s.compressor, "Running", "Idle")], ["Lid", yes(s.doorOpen, "Open", "Closed")],
-    ["Voltage", s.volts === undefined ? "--" : s.volts.toFixed(1) + " V"], ["Bluetooth name", (device && device.name) || "--"], ["WiFi", yes(s.wifi, "On", "Off")],
+    ["Voltage", s.volts === undefined ? "--" : s.volts.toFixed(1) + " V"], ["Bluetooth name", (device && device.name) || "--"], ["WiFi", yes(s.wifi, "On", "Off")], ["Opens offline", offline],
     ["Allowed range", s.range ? deg(s.range[0]) + " to " + deg(s.range[1]) : "--"],
     ["Faults", faults.length ? faults.join(", ") : Object.keys(s).some(k => k.startsWith("fault:")) ? "None" : "--"],
     ["Model", s.model || "--"], ["Firmware", s.firmware || "--"],
@@ -545,7 +545,7 @@ async function connect(choose, auto) {
   $("msg").textContent = "";
   session = null; wasLive = false; setting = ""; render();
   if (!navigator.bluetooth) {
-    $("msg").textContent = "This browser can't use Bluetooth. Open this page in the Bluefy app.";
+    $("msg").textContent = "This browser can't use Bluetooth yet. In Safari, turn on the free beacio extension for this page. The Bluefy app works too.";
     log("navigator.bluetooth is missing"); return;
   }
   const mine = ++attempt;
@@ -624,7 +624,7 @@ async function connect(choose, auto) {
     attempt++;
     hangUp(dev);
     status("Not connected"); buttons(false, false);
-    $("msg").textContent = cancelled ? "No fridge was chosen." : e.plain ? e.message : "Stopped while " + step + ".\n" + describe(e);
+    $("msg").textContent = cancelled ? "No fridge was chosen." + (/enabled|denied|permission|not allowed/i.test(describe(e)) ? "\n" + describe(e) : "") : e.plain ? e.message : "Stopped while " + step + ".\n" + describe(e);
   }
 }
 const describe = e => (e && (e.name || e.message)) ? [e.name, e.message].filter(Boolean).join(": ") : String(e);
@@ -699,8 +699,17 @@ if (navigator.bluetooth && navigator.bluetooth.getDevices)
     log("Remembered fridges: " + known.length + ", can listen: " + (mine && mine.watchAdvertisements ? "yes" : "no"));
     if (!device && !busyLink && mine && !prefs.removed) { device = mine; remembered = true; render(); connectAlone("Opened"); }
   }, e => log("Remembered fridges: not available, " + describe(e)));
-if ("serviceWorker" in navigator && location.protocol === "https:")
-  navigator.serviceWorker.register("sw.js").then(() => log("Offline copy: ready"), e => log("Offline copy: failed, " + describe(e)));
+/* The offline copy: see sw.js. "Opens offline" in Diagnostics only says Yes once the page is really saved on this phone. */
+async function checkSaved() {
+  try { offline = await caches.match(new URL("./index.html", location.href).href, { ignoreVary: true }) ? "Yes" : "Not yet"; } catch { offline = "No"; }
+  log("Saved for offline: " + offline); render();
+}
+if ("serviceWorker" in navigator && isSecureContext) {
+  offline = "Not yet";
+  navigator.serviceWorker.addEventListener("message", e => { if (e.data === "updated") { log("New version saved"); toast("New version saved. Close and reopen to use it.", 6000); } });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(() => navigator.serviceWorker.ready).then(checkSaved, e => log("Offline copy failed: " + describe(e)));
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => log("Phone agreed to keep it: " + (ok ? "yes" : "no")), () => {});
+}
 </script>
 </body>
 </html>
