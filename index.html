@@ -43,6 +43,7 @@
   <section id="control" hidden aria-label="Change temperature">
     <div class="row"><button id="down" aria-label="Colder">&minus;</button><div id="want">--</div><button id="up" aria-label="Warmer">+</button></div>
     <button id="apply" class="main">Set temperature</button>
+    <button id="ice" hidden>Turn ice maker on</button>
     <p id="result" role="status"></p>
   </section>
   <button id="connect" class="main">Connect</button>
@@ -57,9 +58,9 @@
 </main>
 <script>
 "use strict";
-/* Dometic CFX3 "DDM1" protocol over Bluetooth. The only setting it can change is the temperature.
+/* Dometic CFX3 "DDM1" protocol over Bluetooth. It can change two settings: the temperature and the ice maker.
    Protocol facts come from MIT-licensed work by philippe-a11y, phil-gao and icodeforyou. */
-const VERSION = "test-2 (temperature control)";
+const VERSION = "test-3 (temperature + ice maker)";
 const SERVICE = "537a0300-0995-481f-926c-1604e23fd515";
 const WRITE   = "537a0301-0995-481f-926c-1604e23fd515";
 const NOTIFY  = "537a0302-0995-481f-926c-1604e23fd515";
@@ -121,15 +122,17 @@ class Session {
     }
   }
 }
-/* Safety: the only frames allowed out. The one setting that may be changed is the set temperature,
-   in whole degrees from -22 to 10 (the limits this fridge reports). Everything else is refused. */
+/* Safety: the only frames allowed out. Two settings may be changed: the set temperature, in whole degrees
+   from -22 to 10 (the limits this fridge reports), and the ice maker, on or off. Everything else is refused. */
 const SET_TEMP = "00020101", COLDEST = -22, WARMEST = 10;
+const ICE = "00060301", iceFrame = on => [PUBLISH, ...unhex(ICE), on ? 1 : 0];
 const setTempFrame = c => { const v = (c * 10) & 0xffff; return [PUBLISH, ...unhex(SET_TEMP), v & 255, v >> 8]; };
 function allowed(f) {
   if (f.length === 7 && f[0] === PUBLISH && hex(f.slice(1, 5)) === SET_TEMP) {
     const c = i16(Uint8Array.from(f.slice(5)));
     return Number.isInteger(c) && c >= COLDEST && c <= WARMEST;
   }
+  if (f.length === 6 && f[0] === PUBLISH && hex(f.slice(1, 5)) === ICE) return f[5] === 0 || f[5] === 1;
   if (f.length === 1) return [PING, HELLO, ACK].includes(f[0]);
   return f.length === 5 && f[0] === SUBSCRIBE && hex(f.slice(1)) in TOPICS;
 }
@@ -184,6 +187,9 @@ function renderControl() {
   $("up").disabled = setting || want >= high;
   $("apply").disabled = setting || want === s.setTemp;
   $("apply").textContent = setting ? "Setting…" : want === s.setTemp ? "Already set to " + deg(want) : "Set to " + deg(want);
+  $("ice").hidden = s.productType !== 2 || s.iceMaker === undefined;          // 2 = one zone with ice maker
+  $("ice").disabled = setting;
+  $("ice").textContent = s.iceMaker ? "Turn ice maker off" : "Turn ice maker on";
 }
 function step1(by) {
   const s = session.state;
@@ -191,25 +197,28 @@ function step1(by) {
   $("result").textContent = ""; renderControl();
 }
 /* The fridge says "ok" to a change but doesn't repeat the new value, so ask for it and only then call it done. */
-async function applyTemp() {
-  const mine = attempt, target = want, s = session;
+async function change(what, frame, topic, key, target, good) {
+  const mine = attempt, s = session;
   if (!wasLive || setting) return;
   setting = true; $("result").textContent = ""; renderControl();
-  log("SET temperature " + s.state.setTemp + " -> " + target);
-  s.send(setTempFrame(target));
+  log("SET " + what + " " + s.state[key] + " -> " + target);
+  s.send(frame);
   let done = false;
   for (let i = 0; i < 5 && !done && mine === attempt; i++) {
     await new Promise(r => setTimeout(r, 700));
-    if (mine === attempt) s.send([SUBSCRIBE, ...unhex(SET_TEMP)]);
+    if (mine === attempt) s.send([SUBSCRIBE, ...unhex(topic)]);
     await new Promise(r => setTimeout(r, 500));
-    done = s.state.setTemp === target;
+    done = s.state[key] === target;
   }
+  if (mine !== attempt) return log("Connection lost before the " + what + " change was confirmed");
   setting = false;
-  const text = done ? "The fridge confirmed " + deg(target) : "The fridge didn't confirm the change. Check its screen.";
+  const text = done ? "The fridge confirmed: " + good : "The fridge didn't confirm the change. Check its screen.";
   log(text); $("result").textContent = text;
   if (!done) want = null;
   renderControl();
 }
+const applyTemp = () => change("temperature", setTempFrame(want), SET_TEMP, "setTemp", want, "set to " + deg(want));
+const toggleIce = () => { const on = !session.state.iceMaker; return change("ice maker", iceFrame(on), ICE, "iceMaker", on, "ice maker " + (on ? "on" : "off")); };
 function buttons(busy, connected) {
   $("connect").hidden = busy || connected;
   $("connect").textContent = device ? "Reconnect" : "Connect";
@@ -343,6 +352,7 @@ $("disconnect").onclick = () => lost("Stopped by you", true);
 $("down").onclick = () => step1(-1);
 $("up").onclick = () => step1(1);
 $("apply").onclick = applyTemp;
+$("ice").onclick = toggleIce;
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(lines.join("\n")); $("copy").textContent = "Copied"; }
   catch { getSelection().selectAllChildren($("log")); $("copy").textContent = "Selected: now tap Copy"; }
