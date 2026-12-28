@@ -16,6 +16,12 @@
   #status.ok { color:var(--ok); } #status.bad { color:var(--bad); }
   #temp { font-size:84px; font-weight:650; line-height:1; margin:36px 0 6px; text-align:center; font-variant-numeric:tabular-nums; }
   #set { text-align:center; color:var(--dim); margin-bottom:28px; }
+  #control { background:var(--card); border-radius:12px; padding:14px 16px 16px; margin-bottom:14px; }
+  #control .row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  #control .row button { width:64px; margin:0; font-size:28px; line-height:1; background:var(--bg); }
+  #want { font-size:32px; font-weight:650; font-variant-numeric:tabular-nums; }
+  #result { margin:10px 0 0; text-align:center; color:var(--dim); font-size:15px; } #result:empty { display:none; }
+  [hidden] { display:none !important; }
   .stale #temp, .stale #set, .stale dl { opacity:.35; }
   button { width:100%; min-height:52px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--text); font:inherit; font-weight:600; margin-top:10px; }
   button.main { background:var(--accent); color:#06202c; border-color:var(--accent); }
@@ -34,8 +40,13 @@
   <header><h1>Fridge</h1><div id="status">Not connected</div></header>
   <div id="temp">--</div>
   <div id="set">Set to --</div>
+  <section id="control" hidden aria-label="Change temperature">
+    <div class="row"><button id="down" aria-label="Colder">&minus;</button><div id="want">--</div><button id="up" aria-label="Warmer">+</button></div>
+    <button id="apply" class="main">Set temperature</button>
+    <p id="result" role="status"></p>
+  </section>
   <button id="connect" class="main">Connect</button>
-  <button id="any">Fridge not listed? Show all devices</button>
+  <button id="any" hidden>Choose a different fridge</button>
   <button id="disconnect" hidden>Disconnect</button>
   <p id="msg"></p>
   <dl id="facts"></dl>
@@ -46,9 +57,9 @@
 </main>
 <script>
 "use strict";
-/* Dometic CFX3 "DDM1" protocol over Bluetooth. READ-ONLY test version.
+/* Dometic CFX3 "DDM1" protocol over Bluetooth. The only setting it can change is the temperature.
    Protocol facts come from MIT-licensed work by philippe-a11y, phil-gao and icodeforyou. */
-const VERSION = "test-1 (read-only)";
+const VERSION = "test-2 (temperature control)";
 const SERVICE = "537a0300-0995-481f-926c-1604e23fd515";
 const WRITE   = "537a0301-0995-481f-926c-1604e23fd515";
 const NOTIFY  = "537a0302-0995-481f-926c-1604e23fd515";
@@ -87,6 +98,7 @@ class Session {
   start() { this.send([PING]); }
   receive(b) {
     if (!b.length) return;
+    if (b[0] === PING && !this.pinged) { this.pinged = true; this.log("The fridge sends its own pings"); }
     if (b[0] === PING) return this.send([ACK]);               // unanswered pings = fridge publishes nothing
     if (b[0] === ACK) {
       if (this.stage === "ping") { this.stage = "hello"; this.send([HELLO]); }
@@ -109,8 +121,15 @@ class Session {
     }
   }
 }
-/* Safety: the only frames allowed out. PUBLISH (= change a setting) is not one of them. */
+/* Safety: the only frames allowed out. The one setting that may be changed is the set temperature,
+   in whole degrees from -22 to 10 (the limits this fridge reports). Everything else is refused. */
+const SET_TEMP = "00020101", COLDEST = -22, WARMEST = 10;
+const setTempFrame = c => { const v = (c * 10) & 0xffff; return [PUBLISH, ...unhex(SET_TEMP), v & 255, v >> 8]; };
 function allowed(f) {
+  if (f.length === 7 && f[0] === PUBLISH && hex(f.slice(1, 5)) === SET_TEMP) {
+    const c = i16(Uint8Array.from(f.slice(5)));
+    return Number.isInteger(c) && c >= COLDEST && c <= WARMEST;
+  }
   if (f.length === 1) return [PING, HELLO, ACK].includes(f[0]);
   return f.length === 5 && f[0] === SUBSCRIBE && hex(f.slice(1)) in TOPICS;
 }
@@ -129,6 +148,7 @@ const yes = (v, a, b) => v === undefined ? "--" : v ? a : b;
 const pick = (v, names) => v === undefined ? "--" : names[v] ?? "Unknown (" + v + ")";
 
 let session = null, device = null, lastSeen = 0, timer = null, attempt = 0;
+let lastTick = 0, lastPing = 0, graceUntil = 0, wasLive = false, want = null, shownSet = null, setting = false, retried = false;
 
 function render() {
   const s = session ? session.state : {};
@@ -146,15 +166,56 @@ function render() {
     ["Faults", faults.length ? faults.join(", ") : anyFaultInfo ? "None" : "--"],
     ["Model", s.model || "--"], ["Firmware", s.firmware || "--"],
   ];
+  renderControl();
   $("facts").replaceChildren(...rows.map(([k, v]) => {
     const d = document.createElement("div"), a = document.createElement("dt"), b = document.createElement("dd");
     a.textContent = k; b.textContent = v; d.append(a, b); return d;
   }));
 }
+function renderControl() {
+  const s = session ? session.state : {}, ok = wasLive && s.setTemp !== undefined && !!s.range;
+  $("control").hidden = !ok;
+  if (!ok) return;
+  if (want === null || want === shownSet) want = s.setTemp;      // follow changes made on the fridge itself
+  shownSet = s.setTemp;
+  const low = Math.max(COLDEST, s.range[0]), high = Math.min(WARMEST, s.range[1]);
+  $("want").textContent = deg(want);
+  $("down").disabled = setting || want <= low;
+  $("up").disabled = setting || want >= high;
+  $("apply").disabled = setting || want === s.setTemp;
+  $("apply").textContent = setting ? "Setting…" : want === s.setTemp ? "Already set to " + deg(want) : "Set to " + deg(want);
+}
+function step1(by) {
+  const s = session.state;
+  want = Math.min(Math.min(WARMEST, s.range[1]), Math.max(Math.max(COLDEST, s.range[0]), Math.round(want) + by));
+  $("result").textContent = ""; renderControl();
+}
+/* The fridge says "ok" to a change but doesn't repeat the new value, so ask for it and only then call it done. */
+async function applyTemp() {
+  const mine = attempt, target = want, s = session;
+  if (!wasLive || setting) return;
+  setting = true; $("result").textContent = ""; renderControl();
+  log("SET temperature " + s.state.setTemp + " -> " + target);
+  s.send(setTempFrame(target));
+  let done = false;
+  for (let i = 0; i < 5 && !done && mine === attempt; i++) {
+    await new Promise(r => setTimeout(r, 700));
+    if (mine === attempt) s.send([SUBSCRIBE, ...unhex(SET_TEMP)]);
+    await new Promise(r => setTimeout(r, 500));
+    done = s.state.setTemp === target;
+  }
+  setting = false;
+  const text = done ? "The fridge confirmed " + deg(target) : "The fridge didn't confirm the change. Check its screen.";
+  log(text); $("result").textContent = text;
+  if (!done) want = null;
+  renderControl();
+}
 function buttons(busy, connected) {
-  $("connect").disabled = $("any").disabled = busy;
-  $("connect").hidden = $("any").hidden = connected;
-  $("disconnect").hidden = !connected;
+  $("connect").hidden = busy || connected;
+  $("connect").textContent = device ? "Reconnect" : "Connect";
+  $("any").hidden = busy || connected || !device;
+  $("disconnect").hidden = !(busy || connected);
+  $("disconnect").textContent = connected ? "Disconnect" : "Cancel";
 }
 
 /* ---------- Bluetooth ---------- */
@@ -164,26 +225,31 @@ function withTimeout(promise, ms, what) {
     .finally(() => clearTimeout(t));
 }
 
-async function connect(showAll) {
-  $("msg").textContent = ""; session = null; render();
+async function connect(choose) {
+  $("msg").textContent = ""; $("result").textContent = "";
+  session = null; wasLive = false; want = null; setting = false; render();
   if (!navigator.bluetooth) {
     $("msg").textContent = "This browser can't use Bluetooth. Open this page in the Bluefy app.";
     log("navigator.bluetooth is missing"); return;
   }
   const mine = ++attempt;
-  let step = "choosing the fridge", dev = null;
+  let step = "choosing the fridge", dev = choose ? null : device;
   buttons(true, false);
   try {
-    status("Choose your fridge");
-    dev = await navigator.bluetooth.requestDevice(showAll
-      ? { acceptAllDevices: true, optionalServices: [SERVICE] }
-      : { filters: [{ namePrefix: "CFX" }, { services: [SERVICE] }], optionalServices: [SERVICE] });
-    device = dev;
-    log("Chosen: " + (dev.name || "(no name)"));
+    if (!dev) {
+      status("Choose your fridge");
+      // Bluefy lists nothing when asked to filter by name, so there it shows every device nearby.
+      dev = await navigator.bluetooth.requestDevice(/Bluefy/i.test(navigator.userAgent)
+        ? { acceptAllDevices: true, optionalServices: [SERVICE] }
+        : { filters: [{ namePrefix: "CFX" }], optionalServices: [SERVICE] });
+      if (mine !== attempt) return;
+      device = dev;
+      log("Chosen: " + (dev.name || "(no name)"));
+    }
     dev.addEventListener("gattserverdisconnected", () => { if (mine === attempt) lost(session && session.ready ? "The fridge disconnected" : "The fridge disconnected while " + step); });
 
     step = "connecting"; status("Connecting…"); log("Connecting");
-    const server = await withTimeout(dev.gatt.connect(), 30000, "Connecting");
+    const server = await withTimeout(dev.gatt.connect(), 90000, "Connecting");
     log("Connected");
     step = "finding the fridge service (pairing)"; status("Pairing…");
     const service = await withTimeout(server.getPrimaryService(SERVICE), 60000, "Pairing");
@@ -200,7 +266,7 @@ async function connect(showAll) {
       queue = queue.then(async () => {
         if (mine !== attempt) return;
         const data = Uint8Array.from(frame);
-        if (frame[0] !== ACK) log("TX " + hex(frame));
+        if (frame[0] !== ACK && !(frame[0] === PING && session.ready)) log("TX " + hex(frame));
         await withTimeout(tx.writeValueWithResponse ? tx.writeValueWithResponse(data) : tx.writeValue(data), 10000, "Sending");
       }).catch(e => { if (mine === attempt) lost("Sending failed: " + describe(e)); });
     };
@@ -220,43 +286,63 @@ async function connect(showAll) {
     buttons(false, true);
     status("Saying hello…");
     session.start();
-    const began = Date.now();
+    const began = lastTick = lastPing = Date.now();
     clearInterval(timer);
     timer = setInterval(() => watch(began), 1000);
   } catch (e) {
     if (mine !== attempt) return;
     log("FAILED while " + step + ": " + describe(e));
-    const cancelled = !dev && /cancel/i.test(describe(e));
+    const cancelled = !dev;                                     // chooser closed without picking
     attempt++;
-    if (dev && dev.gatt && dev.gatt.connected) dev.gatt.disconnect();
+    hangUp(dev);
     status("Not connected"); buttons(false, false);
-    if (!cancelled) $("msg").textContent = "Stopped while " + step + ".\n" + describe(e);
+    $("msg").textContent = cancelled ? "No fridge was chosen." : "Stopped while " + step + ".\n" + describe(e);
   }
 }
 const describe = e => (e && (e.name || e.message)) ? [e.name, e.message].filter(Boolean).join(": ") : String(e);
 
+function hangUp(dev) { try { if (dev && dev.gatt) dev.gatt.disconnect(); } catch { /* already gone */ } }
+
 function watch(began) {
-  const quiet = Date.now() - lastSeen, live = session.ready && session.state.temp !== undefined && quiet < 8000;
+  const now = Date.now();
+  if (now - lastTick > 5000) { graceUntil = now + 8000; log("Page was asleep for " + Math.round((now - lastTick) / 1000) + " s"); }
+  lastTick = now;
+  const quiet = now - lastSeen;
+  if (session.ready && quiet > 2500 && now - lastPing > 2500) { lastPing = now; session.send([PING]); }   // "still there?"
+  const live = session.ready && session.state.temp !== undefined && quiet < 8000;
+  if (live !== wasLive) { wasLive = live; log(live ? "Live" : "Went quiet"); if (live) retried = false; renderControl(); }
   $("app").classList.toggle("stale", !live);
   if (live) status("Live", "ok");
   else if (session.ready) status(quiet < 8000 ? "Waiting for data…" : "No reply for " + Math.round(quiet / 1000) + " s", quiet < 8000 ? "" : "bad");
-  if (!session.ready && Date.now() - began > 20000) return lost("The fridge didn't answer the hello");
-  if (quiet > 25000) lost("The fridge stopped answering");
+  if (!session.ready && now - began > 20000) return lost("The fridge didn't answer the hello");
+  if (quiet > 25000 && now > graceUntil) lost("The fridge stopped answering");
 }
-function lost(why) {
+function lost(why, onPurpose) {
+  const again = !onPurpose && !retried && session && session.ready;
   attempt++;
   clearInterval(timer);
   log(why);
+  wasLive = false; setting = false;
   $("app").classList.add("stale");                              // never show an old temperature as if it were live
-  status("Not connected", "bad");
-  $("msg").textContent = why + ".";
+  $("control").hidden = true;
+  status("Not connected", onPurpose ? "" : "bad");
+  $("msg").textContent = onPurpose ? "" : why + ".";
   buttons(false, false);
-  if (device && device.gatt && device.gatt.connected) device.gatt.disconnect();
+  hangUp(device);
+  if (again) {                                                  // one automatic try, then it's up to the person
+    retried = true;
+    const now = attempt;
+    status("Reconnecting…");
+    setTimeout(() => { if (now === attempt) connect(false); }, 1500);
+  }
 }
 
 $("connect").onclick = () => connect(false);
 $("any").onclick = () => connect(true);
-$("disconnect").onclick = () => { lost("Disconnected"); $("msg").textContent = ""; status("Not connected"); };
+$("disconnect").onclick = () => lost("Stopped by you", true);
+$("down").onclick = () => step1(-1);
+$("up").onclick = () => step1(1);
+$("apply").onclick = applyTemp;
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(lines.join("\n")); $("copy").textContent = "Copied"; }
   catch { getSelection().selectAllChildren($("log")); $("copy").textContent = "Selected: now tap Copy"; }
