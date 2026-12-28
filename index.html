@@ -174,7 +174,7 @@
 "use strict";
 /* Dometic CFX3 "DDM1" protocol over Bluetooth. It can change three things: the temperature, the ice maker, and the power switch.
    Protocol facts come from MIT-licensed work by philippe-a11y, phil-gao and icodeforyou. */
-const VERSION = "4.2";
+const VERSION = "4.3";
 const SERVICE = "537a0300-0995-481f-926c-1604e23fd515";
 const WRITE   = "537a0301-0995-481f-926c-1604e23fd515";
 const NOTIFY  = "537a0302-0995-481f-926c-1604e23fd515";
@@ -273,7 +273,7 @@ let toastTimer = 0;
 function toast(s, ms = 3500) { $("toast").textContent = s; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, ms); }
 
 let session = null, device = null, remembered = false, lastSeen = 0, timer = null, attempt = 0;
-let lastTick = 0, lastPing = 0, graceUntil = 0, wasLive = false, setting = "", retried = false, linked = false, busyLink = false;
+let lastTick = 0, lastPing = 0, graceUntil = 0, wasLive = false, setting = "", retried = false, linked = false, busyLink = false, stopped = false;
 
 /* choices kept on this phone */
 const prefs = { unit: "C", theme: "Dark" };
@@ -467,7 +467,7 @@ function withTimeout(promise, ms, what) {
 
 /* Connect to a fridge we already know, without showing the list. A fridge remembered from an earlier visit often can't
    be reached until the phone has heard from it again, so if the direct way fails: listen for it, then try again. */
-async function connectKnown(dev, mine) {
+async function connectKnown(dev, mine, patience) {
   const go = async () => {
     try { return await withTimeout(dev.gatt.connect(), 20000, "Connecting"); }
     catch (e) { log("Direct connection failed: " + describe(e)); if (/too long/.test(describe(e))) { hangUp(dev); await new Promise(r => setTimeout(r, 500)); } return null; }
@@ -480,7 +480,7 @@ async function connectKnown(dev, mine) {
   let heard = () => {};
   try {
     const signal = new Promise(r => { heard = () => r(); dev.addEventListener("advertisementreceived", heard); });
-    await withTimeout(Promise.all([dev.watchAdvertisements({ signal: stop.signal }), signal]), 15000, "Listening");
+    await withTimeout(Promise.all([dev.watchAdvertisements({ signal: stop.signal }), signal]), patience, "Listening");
     log("Heard the fridge");
   } catch (e) { log("Listening failed: " + describe(e)); return null; }
   finally { dev.removeEventListener("advertisementreceived", heard); stop.abort(); }
@@ -499,15 +499,16 @@ async function connect(choose, auto) {
     log("navigator.bluetooth is missing"); return;
   }
   const mine = ++attempt;
+  stopped = false;
   let step = "choosing the fridge", dev = choose ? null : device;
   buttons(true, false);
   try {
     let server = null;
     if (dev) {
       step = "connecting"; status("Connecting…"); log("Connecting to the remembered fridge");
-      server = await connectKnown(dev, mine);
+      server = await connectKnown(dev, mine, auto ? 60000 : 15000);     // the fridge can stay hidden for a minute after a disconnect
       if (mine !== attempt) return;
-      if (!server && auto) throw new Error("The fridge is out of reach. Get closer, then tap Connect.");
+      if (!server && auto) throw Object.assign(new Error("Can't find the fridge. Get closer, then tap Connect."), { plain: true });
       if (!server) { log("Showing the list instead"); dev = null; step = "choosing the fridge"; }
     }
     if (!dev) {
@@ -573,7 +574,7 @@ async function connect(choose, auto) {
     attempt++;
     hangUp(dev);
     status("Not connected"); buttons(false, false);
-    $("msg").textContent = cancelled ? "No fridge was chosen." : "Stopped while " + step + ".\n" + describe(e);
+    $("msg").textContent = cancelled ? "No fridge was chosen." : e.plain ? e.message : "Stopped while " + step + ".\n" + describe(e);
   }
 }
 const describe = e => (e && (e.name || e.message)) ? [e.name, e.message].filter(Boolean).join(": ") : String(e);
@@ -595,6 +596,7 @@ function watch(began) {
   if (quiet > 25000 && now > graceUntil) lost("The fridge stopped answering");
 }
 function lost(why, onPurpose) {
+  if (onPurpose) stopped = true;                                // you said stop: no connecting by itself until you tap Connect
   const again = !onPurpose && !retried && session && session.ready;
   attempt++;
   clearInterval(timer);
@@ -616,7 +618,11 @@ function lost(why, onPurpose) {
   }
 }
 
-const linkButton = () => linked || busyLink ? lost("Stopped by you", true) : connect(false);
+let aloneSince = 0;
+const linkButton = () => {
+  if (busyLink && Date.now() - aloneSince < 2000) return;         // tapped "Connect" just as it began by itself: don't treat that as Cancel
+  if (linked || busyLink) lost("Stopped by you", true); else connect(false);
+};
 $("connect").onclick = linkButton; $("connect2").onclick = linkButton;
 $("any").onclick = () => connect(true);
 $("copy").onclick = async () => {
@@ -624,6 +630,13 @@ $("copy").onclick = async () => {
   catch { getSelection().selectAllChildren($("log")); $("copy").textContent = "Selected: now tap Copy"; }
   setTimeout(() => { $("copy").textContent = "Copy log"; }, 2500);
 };
+/* Connect without a tap: when the page opens, and when you come back to it. Never shows the list by itself. */
+function connectAlone(why) {
+  if (!device || linked || busyLink || stopped || document.visibilityState === "hidden") return;
+  log(why + ": connecting by itself"); aloneSince = Date.now(); connect(false, true);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") connectAlone("Came back"); });
+addEventListener("pagehide", () => hangUp(device));
 applyPrefs(); buttons(false, false); render();
 log("Version " + VERSION);
 log("Bluetooth API: " + (navigator.bluetooth ? "yes" : "no") + ", offline support: " + ("serviceWorker" in navigator ? "yes" : "no"));
@@ -634,7 +647,7 @@ if (navigator.bluetooth && navigator.bluetooth.getDevices)
     const known = all.filter(d => (d.id && d.id === prefs.id) || /^CFX3/i.test(d.name || ""));
     const mine = known.find(d => d.id && d.id === prefs.id) || (known.length === 1 ? known[0] : null);       // the last one used, or the only one
     log("Remembered fridges: " + known.length + ", can listen: " + (mine && mine.watchAdvertisements ? "yes" : "no"));
-    if (!device && mine) { device = mine; remembered = true; render(); }
+    if (!device && !busyLink && mine) { device = mine; remembered = true; render(); connectAlone("Opened"); }
   }, e => log("Remembered fridges: not available, " + describe(e)));
 if ("serviceWorker" in navigator && location.protocol === "https:")
   navigator.serviceWorker.register("sw.js").then(() => log("Offline copy: ready"), e => log("Offline copy: failed, " + describe(e)));
